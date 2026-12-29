@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Firewall rule lab</title>
+<meta name="claude:search" content="A practice lab for writing firewall rules. Students add, reorder and edit allow, drop and reject rules, then send test packets and watch each one travel a metro-style network map and get compared with every rule. Includes seven graded challenges, a sandbox, stateful and stateless modes, and iptables output. Also known as a firewall simulator, ACL trainer or packet tracer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#f2f4f7);--soft:light-dark(#55606c,#a9b4c0);--line:light-dark(#d5dae0,#333b46);--panel:light-dark(#f3f4f6,#191e26);--ok:light-dark(#007a44,#3ddc91);--no:light-dark(#d0190f,#ff7a70);--okbg:light-dark(#d9f5e6,#123626);--nobg:light-dark(#fde1df,#45191a);--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:800;line-height:1.1}h2{font-size:24px}
+button,select,input{font:inherit;color:inherit;min-height:44px;border-radius:8px}
+button{cursor:pointer;border:2px solid var(--ink);background:none;padding:0 16px;font-weight:600}
+button.go{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+select,input{width:100%;border:2px solid var(--line);background:var(--bg);padding:0 10px}
+input:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600}
+.wrap{max-width:1320px;margin:auto;padding-inline:max(16px,3vw)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.soft{color:var(--soft)}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--amber);color:#111418;padding-block:22px 18px}
+h1{font-size:clamp(32px,5vw,46px)}
+header :focus-visible{outline-color:#111418}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+nav button{border-color:#111418;padding:0 14px}nav button[aria-pressed=true]{background:#111418;color:#fff}
+.brief{padding-block:22px;display:grid;gap:10px}
+.brief p,.brief ul{max-width:70ch}.brief ul{margin:0;padding-left:20px}
+</style>
+<header><div class="wrap"><h1>Firewall rule lab</h1><nav id="nav" aria-label="Challenges"></nav></div></header>
+<section class="wrap brief" id="brief"></section>
+
+<style>
+main{display:grid;gap:32px;padding-bottom:44px}
+@media(min-width:1080px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+.col{display:grid;gap:22px}
+#map{display:block;width:100%;height:390px;background:var(--panel);border-radius:14px}
+#map text{fill:var(--ink);font:600 14px Figtree,system-ui,sans-serif}#map .ip{font-weight:400;font-size:13px;fill:var(--soft)}
+@media(max-width:460px){#map text{font-size:13px}#map .ip{font-size:10.5px}}
+.send{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:560px){.send{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.send>:nth-child(3){grid-column:1/-1}}
+#hdr{overflow-wrap:anywhere}
+#result{padding:14px 16px;border-radius:10px;background:var(--panel)}
+#result.ok{background:var(--okbg)}#result.no{background:var(--nobg)}#result b{font-size:19px;display:block;line-height:1.25}
+#trace{margin:0;padding:0;list-style:none}
+#trace li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding-bottom:12px;position:relative}
+#trace li::before{content:"";width:16px;height:16px;border-radius:50%;border:4px solid var(--ink);background:var(--bg);margin-top:4px;z-index:1}
+#trace li:not(:last-child)::after{content:"";position:absolute;left:6px;top:14px;bottom:-6px;width:4px;background:var(--line)}
+#trace .ok::before{border-color:var(--ok)}#trace .no::before{border-color:var(--no)}#trace .skip::before{border-color:var(--soft)}
+#trace small{display:block;font-size:14px;color:var(--soft)}
+</style>
+<main class="wrap">
+<div class="col">
+ <svg id="map" role="img" aria-label="Network map: the Internet, a DMZ and a LAN joined by one firewall"></svg>
+ <div class="send">
+  <label>Send from<select id="p-src"></select></label>
+  <label>Send to<select id="p-dst"></select></label>
+  <label>Service<select id="p-svc"></select></label>
+  <label id="l-proto">Protocol<select id="p-proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
+  <label id="l-port">Destination port<input id="p-port" inputmode="numeric"></label>
+ </div>
+ <p id="hdr" class="soft"></p>
+ <div class="row"><button class="go" id="send">Send packet</button><button id="prev">Step back</button><button id="next">Step forward</button><button id="all">Skip to end</button></div>
+ <div id="result" aria-live="polite"></div>
+ <ol id="trace"></ol>
+</div>
+
+<style>
+.rules{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.rule{border:2px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px}
+.rule.now{border-color:var(--ink)}.rule.hit{border-color:var(--ok)}.rule.hitno{border-color:var(--no)}.rule.off .say{opacity:.45;text-decoration:line-through}
+.say{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.say b{font-weight:800}.say span{padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.say .m{background:var(--okbg)}.say .x{background:var(--nobg);text-decoration:underline 2px var(--no)}
+.act{color:#fff;font-weight:600}.act.allow{background:#007a44}.act.drop{background:#c5170d}.act.reject{background:#8a3ab9}
+.rule .row{gap:4px}.rule button{border:0;padding:0 10px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.warn{font-size:14px;color:var(--no)}
+.last{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+form{background:var(--panel);border-radius:14px;padding:16px;display:grid;gap:12px}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+h3{font-size:18px}
+#tests{display:grid;margin:0;padding:0;list-style:none}
+#tests li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding-block:8px;border-top:1px solid var(--line)}
+#tests small{display:block;font-size:14px}.good{color:var(--ok);font-weight:600}.bad{color:var(--no);font-weight:600}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+pre{overflow-x:auto;background:var(--panel);padding:14px;border-radius:10px;font-size:14px;margin:0 0 10px}
+</style>
+<div class="col">
+ <div class="row" style="justify-content:space-between"><h2>Rules, checked top to bottom</h2><div class="row"><button id="undo">Undo</button><button id="reset">Reset</button></div></div>
+ <ol class="rules" id="rules"></ol>
+ <div class="last">
+  <label>If no rule matches<select id="policy"><option value="drop">Drop the packet</option><option value="allow">Allow the packet</option></select></label>
+  <label>Replies to allowed traffic<select id="stateful"><option value="1">Let back in (stateful)</option><option value="0">Check rules again (stateless)</option></select></label>
+ </div>
+ <form id="form" autocomplete="off">
+  <h3 id="f-title">Add a rule</h3>
+  <div class="f">
+   <label>Action<select id="f-act"><option value="allow">Allow</option><option value="drop">Drop (silent)</option><option value="reject">Reject (tell sender)</option></select></label>
+   <label>Protocol<select id="f-proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP (ping)</option><option value="any">Any</option></select></label>
+   <label>Source<select id="f-src"></select></label>
+   <label>Destination<select id="f-dst"></select></label>
+   <label id="l-csrc">Source IP or CIDR<input id="f-csrc" placeholder="192.168.1.0/24"></label>
+   <label id="l-cdst">Destination IP or CIDR<input id="f-cdst" placeholder="172.16.10.10"></label>
+   <label>Source port<input id="f-sport" placeholder="any"></label>
+   <label>Destination port<input id="f-dport" placeholder="443, or 80,443, or 1000-2000"></label>
+  </div>
+  <p class="warn" id="f-err" role="alert" hidden></p>
+  <div class="row"><button class="go" id="f-save">Add rule</button><button type="button" id="f-cancel" hidden>Cancel edit</button></div>
+ </form>
+ <section id="check" class="col" style="gap:12px"><div class="row" style="justify-content:space-between"><h2>Required results</h2><button class="go" id="run">Check my rules</button></div><p id="score" aria-live="polite"></p><ul id="tests"></ul></section>
+ <details id="ipt"><summary>See these rules as iptables commands</summary><pre id="code"></pre><button id="copy">Copy commands</button></details>
+ <p class="soft" style="font-size:14px">Simplified on purpose: private addresses are reached directly, with no NAT, and the hosts and addresses are examples.</p>
+</div>
+</main>
+
+<script>
+{
+/*SIM*/
+const HOSTS={
+ home:{n:'Home user',ip:'203.0.113.25',z:'net',l:[]},
+ bad:{n:'Attacker',ip:'198.51.100.66',z:'net',l:[]},
+ dns:{n:'Public DNS',ip:'192.0.2.53',z:'net',l:['udp53','tcp53']},
+ site:{n:'Website',ip:'192.0.2.80',z:'net',l:['tcp80','tcp443']},
+ web:{n:'Web server',ip:'172.16.10.10',z:'dmz',l:['tcp80','tcp443','tcp22']},
+ mail:{n:'Mail server',ip:'172.16.10.25',z:'dmz',l:['tcp25','tcp22']},
+ admin:{n:'Admin PC',ip:'192.168.1.10',z:'lan',l:['tcp3389']},
+ student:{n:'Student PC',ip:'192.168.1.50',z:'lan',l:['tcp3389']},
+ db:{n:'Database',ip:'192.168.1.200',z:'lan',l:['tcp3306','tcp22']}};
+const ZN={net:'Internet',dmz:'DMZ',lan:'LAN'},NET={dmz:'172.16.10.0/24',lan:'192.168.1.0/24'};
+const MAXIP=2**32-1;
+const ip2n=s=>{const p=s.split('.');return p.length===4&&p.every(x=>/^\d{1,3}$/.test(x)&&+x<256)?p.reduce((a,x)=>a*256+ +x,0):null};
+const cidr=s=>{const m=/^([\d.]+)(?:\/(\d{1,2}))?$/.exec(s.trim());if(!m)return null;const n=ip2n(m[1]),b=m[2]===undefined?32:+m[2];if(n===null||b>32)return null;const z=2**(32-b),a=Math.floor(n/z)*z;return[[a,a+z-1]]};
+const addr=a=>{if(a==='any')return[[0,MAXIP]];if(a==='net'){const[d]=cidr(NET.dmz),[l]=cidr(NET.lan);return[[0,d[0]-1],[d[1]+1,l[0]-1],[l[1]+1,MAXIP]]}if(NET[a])return cidr(NET[a]);if(HOSTS[a])return cidr(HOSTS[a].ip);return cidr(a)};
+const ports=s=>{s=(s||'any').trim().toLowerCase();if(s===''||s==='any')return[[0,65535]];const o=[];for(const t of s.split(',')){const m=/^\s*(\d{1,5})\s*(?:-\s*(\d{1,5})\s*)?$/.exec(t);if(!m)return null;const a=+m[1],b=+(m[2]??m[1]);if(a<1||b>65535||a>b)return null;o.push([a,b])}return o};
+const has=(iv,n)=>iv.some(([a,b])=>n>=a&&n<=b);
+const covers=(a,b)=>b.every(([x,y])=>a.some(([p,q])=>p<=x&&q>=y));
+const aname=a=>a==='any'?'Anywhere':ZN[a]?(a==='net'?'Internet':ZN[a]+' network'):HOSTS[a]?.n??a;
+function match(r,p){const f={};f.proto=r.proto==='any'||r.proto===p.proto;f.src=has(addr(r.src),ip2n(p.sip));f.dst=has(addr(r.dst),ip2n(p.dip));
+ const pp=r.proto==='tcp'||r.proto==='udp';if(pp){f.sport=f.proto&&has(ports(r.sport),p.sport);f.dport=f.proto&&has(ports(r.dport),p.dport)}
+ return{f,ok:Object.values(f).every(Boolean)}}
+function shadow(rs,i){const b=rs[i];if(!b.on)return-1;for(let j=0;j<i;j++){const a=rs[j];if(a.on&&(a.proto==='any'||a.proto===b.proto)&&covers(addr(a.src),addr(b.src))&&covers(addr(a.dst),addr(b.dst))&&(a.proto==='any'||(covers(ports(a.sport),ports(b.sport))&&covers(ports(a.dport),ports(b.dport)))))return j}return-1}
+const V={allow:'Allow',drop:'Drop',reject:'Reject'};
+const show=p=>`${p.proto.toUpperCase()} ${p.sip}${p.sport?':'+p.sport:''} to ${p.dip}${p.dport?':'+p.dport:''}`;
+function why(r,p,f){const w=[];if(!f.proto)w.push(`the rule is for ${r.proto.toUpperCase()}, the packet is ${p.proto.toUpperCase()}`);
+ if(!f.src)w.push(`source ${p.sip} is not in ${aname(r.src)}`);if(!f.dst)w.push(`destination ${p.dip} is not in ${aname(r.dst)}`);
+ if(f.proto&&f.sport===false)w.push(`source port ${p.sport} is not ${r.sport}`);if(f.proto&&f.dport===false)w.push(`destination port ${p.dport} is not ${r.dport}`);
+ const s=w.join('; ');return s[0].toUpperCase()+s.slice(1)+'.'}
+function judge(p,cfg,ev,dir){for(let i=0;i<cfg.rules.length;i++){const r=cfg.rules[i];if(!r.on)continue;const m=match(r,p);
+  if(m.ok){ev.push({k:'rule',i,f:m.f,dir,c:r.act==='allow'?'ok':'no',v:r.act,t:`Rule ${i+1} matches: ${V[r.act].toLowerCase()}`,s:'Every field fits, so the firewall stops checking here.'});return r.act}
+  ev.push({k:'rule',i,f:m.f,dir,c:'skip',t:`Rule ${i+1} does not match`,s:why(r,p,m.f)})}
+ ev.push({k:'policy',dir,c:cfg.policy==='allow'?'ok':'no',v:cfg.policy,t:`No rule matched: default is ${cfg.policy}`,s:'The packet reached the bottom of the list.'});return cfg.policy}
+function simulate(q,cfg){const a=HOSTS[q.src],b=HOSTS[q.dst],ev=[],ic=q.proto==='icmp';
+ const p={proto:q.proto,sip:a.ip,dip:b.ip,sport:ic?0:51514,dport:ic?0:q.dport};
+ const open=ic||b.l.includes(q.proto+q.dport),what=ic?'ping':`${q.proto.toUpperCase()} port ${q.dport}`;
+ const end=(out,c,h,s)=>{ev.at(-1).end={c,h,s};return{ev,out,p}};
+ ev.push({k:'start',c:'',t:`${a.n} sends the packet`,s:show(p)});
+ if(a.z===b.z){ev.push({k:'direct',c:'ok',t:`Travels straight across the ${ZN[a.z]}`,s:'Both hosts are in the same network, so the packet never goes through this firewall.'});
+  return end('direct','ok','Delivered without meeting the firewall','Firewall rules cannot filter traffic inside one network. Host firewalls or separate networks do that.')}
+ ev.push({k:'in',c:'',t:`Arrives at the firewall from the ${ZN[a.z]}`,s:'The firewall starts at rule 1.'});
+ const v=judge(p,cfg,ev,'req');
+ if(v==='drop')return end('block','no','Dropped at the firewall',`${b.n} never sees it. ${a.n} gets no answer and waits until it times out.`);
+ if(v==='reject')return end('block','no','Rejected at the firewall',`${b.n} never sees it. ${a.n} is told right away that the connection was refused.`);
+ ev.push({k:'out',c:'ok',t:`Forwarded to the ${ZN[b.z]} and reaches ${b.n}`,s:open?`${b.n} accepts ${what}.`:`Nothing on ${b.n} is listening on ${what}.`});
+ if(!open)return end('closed','ok','Allowed, but nobody is listening',`The firewall let it through, but ${b.n} has no service on ${what}. An unneeded open path is still a risk.`);
+ const r={proto:p.proto,sip:p.dip,dip:p.sip,sport:p.dport,dport:p.sport};
+ ev.push({k:'back',c:'',t:`${b.n} replies`,s:show(r)});
+ if(cfg.stateful)ev.push({k:'state',c:'ok',t:'Connection table: reply allowed',s:'The firewall remembers it allowed this connection, so the reply skips the rules.'});
+ else{const w=judge(r,cfg,ev,'rep');if(w!=='allow')return end('noreply','no','Request arrived, but the reply was blocked',`A stateless firewall treats the reply as a new packet. It comes from source port ${r.sport||'none (ICMP)'} on ${b.n}, and no rule allows that.`)}
+ ev.push({k:'home',c:'ok',t:`Reply reaches ${a.n}`,s:'The round trip is complete.'});
+ return end('ok','ok','Allowed through',`${a.n} reached ${b.n} on ${what} and got a reply.`)}
+const pass=(t,o)=>t.want==='allow'?o==='ok':o==='block';
+const R=(act,proto,src,dst,dport='any',sport='any')=>({act,proto,src,dst,dport,sport,on:true});
+const T=(src,dst,svc,want)=>{const[proto,port]=svc.split(' ');return{src,dst,proto,dport:+port||0,want}};
+const CH=[
+{n:'Sandbox',b:'No goals here. Write any rules you like and test them with any packet.',st:[R('allow','tcp','net','web','80,443'),R('drop','any','bad','any'),R('allow','tcp','lan','net','80,443')],t:[],p:['home','web','tcp 443']},
+{n:'Open the website',b:'The web server in the DMZ is live, but nobody can reach it. Let the Internet visit it over HTTP (80) and HTTPS (443), and nothing more.',h:'One rule can hold two ports: write 80,443. Be specific about the destination.',st:[],p:['home','web','tcp 443'],
+ t:[T('home','web','tcp 443','allow'),T('home','web','tcp 80','allow'),T('home','web','tcp 22','deny'),T('home','mail','tcp 443','deny'),T('home','student','tcp 3389','deny')]},
+{n:'Let the LAN browse',b:'Everyone in the LAN needs to browse the web (TCP 80 and 443) and look up names with DNS (UDP 53). Nobody on the Internet may start a connection to the LAN.',h:'You need two rules, because a rule holds one protocol. The replies come back by themselves on a stateful firewall.',st:[],p:['student','site','tcp 443'],
+ t:[T('student','site','tcp 443','allow'),T('admin','site','tcp 80','allow'),T('student','dns','udp 53','allow'),T('student','site','tcp 23','deny'),T('home','student','tcp 3389','deny'),T('bad','db','tcp 3306','deny')]},
+{n:'Admins only',b:'Staff can already open web pages in the DMZ. Now let the Admin PC, and only the Admin PC, manage both DMZ servers over SSH (22).',h:'The source is a single host. The destination is a whole network.',st:[R('allow','tcp','lan','dmz','80,443')],p:['admin','web','tcp 22'],
+ t:[T('admin','web','tcp 22','allow'),T('admin','mail','tcp 22','allow'),T('student','web','tcp 443','allow'),T('student','web','tcp 22','deny'),T('home','web','tcp 22','deny'),T('web','admin','tcp 3389','deny')]},
+{n:'Fix the order',b:'Every rule needed is already here, yet the attacker can load the site and the Admin PC cannot use SSH. Fix it by moving rules only.',h:'The first match wins. Put the narrow exceptions above the broad rules they are exceptions to.',st:[R('allow','tcp','net','web','80,443'),R('drop','any','lan','dmz'),R('allow','tcp','admin','web','22'),R('drop','any','bad','any')],p:['bad','web','tcp 443'],
+ t:[T('bad','web','tcp 443','deny'),T('home','web','tcp 443','allow'),T('admin','web','tcp 22','allow'),T('student','web','tcp 22','deny')]},
+{n:'Guard the database',b:'The web server must query the database on MySQL (TCP 3306). If someone breaks into the DMZ, that should be the only way into the LAN.',h:'Name one source host, one destination host and one port.',st:[R('allow','tcp','net','web','80,443')],p:['web','db','tcp 3306'],
+ t:[T('web','db','tcp 3306','allow'),T('home','web','tcp 443','allow'),T('web','db','tcp 22','deny'),T('mail','db','tcp 3306','deny'),T('web','student','tcp 3389','deny'),T('home','db','tcp 3306','deny')]},
+{n:'No memory',b:'This older firewall is stateless: it forgets connections and checks every reply against the rules. HTTPS requests reach the web server but the answers never get out. Fix that without letting the web server start its own connections to the Internet.',h:'Swap the direction. In the reply, 443 is the source port, and the destination port is a random high number.',st:[R('allow','tcp','net','web','443')],lock:true,p:['home','web','tcp 443'],
+ t:[T('home','web','tcp 443','allow'),T('web','site','tcp 443','deny'),T('web','site','tcp 80','deny'),T('home','web','tcp 22','deny')]},
+{n:'Full policy',b:'Start from nothing and build the whole policy:',ul:['The Internet can reach the web server (TCP 80, 443) and the mail server (TCP 25).','The attacker at 198.51.100.66 is blocked from everything.','The LAN can browse (TCP 80, 443) and use DNS (UDP 53), except the database, which must never reach the Internet.','Only the Admin PC can SSH (TCP 22) to the DMZ.','The web server can reach the database on TCP 3306.','Everything else is blocked.'],h:'Write the two blocks first, then the allows. The default policy handles “everything else”.',st:[],p:['home','web','tcp 443'],
+ t:[T('home','web','tcp 443','allow'),T('home','web','tcp 80','allow'),T('home','mail','tcp 25','allow'),T('bad','web','tcp 443','deny'),T('bad','mail','tcp 25','deny'),T('student','site','tcp 443','allow'),T('student','dns','udp 53','allow'),T('db','site','tcp 443','deny'),T('admin','web','tcp 22','allow'),T('admin','mail','tcp 22','allow'),T('student','web','tcp 22','deny'),T('web','db','tcp 3306','allow'),T('mail','db','tcp 3306','deny'),T('home','web','tcp 22','deny'),T('home','student','tcp 3389','deny')]}];
+/*END*/
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),clone=x=>JSON.parse(JSON.stringify(x));
+const SV=[['tcp 443','HTTPS (TCP 443)'],['tcp 80','HTTP (TCP 80)'],['tcp 22','SSH (TCP 22)'],['udp 53','DNS (UDP 53)'],['tcp 25','SMTP mail (TCP 25)'],['tcp 3306','MySQL (TCP 3306)'],['tcp 3389','Remote desktop (TCP 3389)'],['tcp 23','Telnet (TCP 23)'],['icmp 0','Ping (ICMP)'],['custom','Other port']];
+const KEY='fwlab1',calm=matchMedia('(prefers-reduced-motion:reduce)');
+const blankF=()=>({act:'allow',proto:'tcp',src:'any',dst:'any',csrc:'',cdst:'',sport:'',dport:''});
+const fresh=i=>({rules:clone(CH[i].st),policy:'drop',stateful:!CH[i].lock});
+let S={ch:1,cfg:{},done:{},p:null,f:blankF(),edit:-1},undo=[],res=null,tr=null,cur=-1,timer=0,raf=0;
+const C=()=>S.cfg[S.ch]??=fresh(S.ch);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const opt=(v,t)=>`<option value="${v}">${t}</option>`;
+const groups=f=>['net','dmz','lan'].map(z=>`<optgroup label="${ZN[z]}">${f(z)}${Object.keys(HOSTS).filter(h=>HOSTS[h].z===z).map(h=>opt(h,`${HOSTS[h].n} (${HOSTS[h].ip})`)).join('')}</optgroup>`).join('');
+$('p-src').innerHTML=$('p-dst').innerHTML=groups(()=>'');
+$('f-src').innerHTML=$('f-dst').innerHTML=opt('any','Anywhere')+groups(z=>opt(z,z==='net'?'All of the Internet':`Whole ${ZN[z]} (${NET[z]})`))+opt('custom','Type an address');
+$('p-svc').innerHTML=SV.map(s=>opt(...s)).join('');
+
+/* packet */
+const setP=a=>{S.p={src:a[0],dst:a[1],svc:a[2],proto:'tcp',port:'8080'}};
+const packet=()=>{const p=S.p;if(p.svc!=='custom'){const[a,b]=p.svc.split(' ');return{src:p.src,dst:p.dst,proto:a,dport:+b}}
+ return/^\d{1,5}$/.test(p.port.trim())&&+p.port>0&&+p.port<65536?{src:p.src,dst:p.dst,proto:p.proto,dport:+p.port}:null};
+function drawP(){const p=S.p,cu=p.svc==='custom';$('p-src').value=p.src;$('p-dst').value=p.dst;$('p-svc').value=p.svc;$('p-proto').value=p.proto;if($('p-port').value!==p.port)$('p-port').value=p.port;
+ $('l-proto').hidden=$('l-port').hidden=!cu;const q=packet(),bad=!q?'Enter a port from 1 to 65535.':p.src===p.dst?'Choose two different hosts.':'';
+ $('send').disabled=!!bad;$('hdr').textContent=bad||'Packet header: '+show(simulate(q,C()).p)}
+
+/* map */
+const NS=(t,a,x='')=>`<${t} ${Object.entries(a).map(([k,v])=>`${k}="${v}"`).join(' ')}>${x}</${t}>`;
+const ORDER={net:['home','bad','dns','site'],dmz:['web','mail'],lan:['admin','student','db']},YY={net:74,dmz:190,lan:314},FR={net:[.13,.38,.63,.88],dmz:[.6,.86],lan:[.4,.64,.88]};
+const COL={net:'var(--ink)',dmz:'var(--amber)',lan:'var(--blue)'};
+let W=700;const FX=()=>W*.24,FY=190;
+const at=h=>{const z=HOSTS[h].z;return[W*FR[z][ORDER[z].indexOf(h)],YY[z]]};
+function toFw(h){const[x,y]=at(h),z=HOSTS[h].z,f=FX();if(z==='dmz')return[[x,y],[f,FY]];const s=x>f?20:-20,d=z==='net'?1:-1;return[[x,y],[f+s,y],[f,y+20*d],[f,FY]]}
+const pd=a=>'M'+a.map(p=>p.join(' ')).join('L');
+function drawMap(){const f=FX();let o='';
+ for(const z in ORDER){const hs=ORDER[z];for(const h of [hs[0],hs.at(-1)])o+=NS('path',{d:pd(toFw(h)),fill:'none',stroke:COL[z],'stroke-width':9,'stroke-linejoin':'round','stroke-linecap':'round'});}
+ o+='<g id="paths"></g>';
+ const tag=(t,y)=>NS('text',{x:W-14,y,'text-anchor':'end','font-weight':800},t);
+ o+=tag('Internet',106)+tag('DMZ '+NET.dmz,168)+tag('LAN '+NET.lan,290);
+ for(const h in HOSTS){const[x,y]=at(h),up=HOSTS[h].z==='net';o+=NS('circle',{cx:x,cy:y,r:10,fill:'var(--bg)',stroke:'var(--ink)','stroke-width':4,id:'st-'+h})+NS('text',{x,y:up?y-37:y+31,'text-anchor':'middle'},HOSTS[h].n)+NS('text',{x,y:up?y-20:y+48,'text-anchor':'middle',class:'ip'},HOSTS[h].ip)}
+ const w=Math.min(132,f*1.6);
+ o+=NS('rect',{x:f-w/2,y:FY-31,width:w,height:62,rx:9,fill:'var(--bg)',stroke:'var(--ink)','stroke-width':4,id:'fw'})+NS('text',{x:f,y:FY-4,'text-anchor':'middle'},'Firewall')+NS('text',{x:f,y:FY+16,'text-anchor':'middle',id:'fwt',style:'font-size:13px'},'');
+ o+='<g id="dot" visibility="hidden"><rect x="-13" y="-9" width="26" height="18" rx="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><path d="M-12 -7L0 3L12 -7" fill="none" stroke="var(--ink)" stroke-width="2.5"/></g>';
+ $('map').innerHTML=o;mapState(false)}
+/* segment travelled during event e: points and colour */
+function seg(e,q){const a=toFw(q.src),b=toFw(q.dst).reverse();
+ return{in:[a,'var(--ink)'],out:[b,'var(--ok)'],back:[[...b].reverse(),'var(--ok)'],home:[[...a].reverse(),'var(--ok)'],direct:[[at(q.src),at(q.dst)],'var(--ok)']}[e.k]}
+function mapState(anim){cancelAnimationFrame(raf);const g=$('paths'),dot=$('dot');g.innerHTML='';$('fwt').textContent='';$('fw').setAttribute('stroke','var(--ink)');
+ if(!tr||cur<0){dot.setAttribute('visibility','hidden');return}
+ dot.setAttribute('visibility','visible');const ev=tr.ev.slice(0,cur+1),q=tr.q;let pos=at(q.src),lastEl=null,lastSeg=null;
+ ev.forEach((e,i)=>{const s=seg(e,q);if(s){const el=document.createElementNS('http://www.w3.org/2000/svg','path');
+   const back=e.k==='back'||e.k==='home',c=e.k==='in'?(ev.some(x=>x.dir==='req'&&x.v&&x.v!=='allow')?'var(--no)':ev.some(x=>x.dir==='req'&&x.v)?'var(--ok)':'var(--soft)'):e.k==='back'&&ev.some(x=>x.dir==='rep'&&x.v&&x.v!=='allow')?'var(--no)':s[1];
+   el.setAttribute('d',pd(s[0]));el.setAttribute('fill','none');el.setAttribute('stroke',c);el.setAttribute('stroke-width',back?7:19);el.setAttribute('stroke-linejoin','round');el.setAttribute('stroke-linecap','round');if(!back)el.setAttribute('opacity','.55');
+   g.append(el);pos=s[0].at(-1);if(i===cur){lastEl=el;lastSeg=s[0]}}});
+ const e=ev.at(-1),t={rule:e.v?`Rule ${e.i+1}: ${e.v}`:`Rule ${e.i+1}: no`,policy:`Default: ${e.v}`,state:'Known reply'}[e.k];
+ if(t){$('fwt').textContent=t;$('fw').setAttribute('stroke',e.c==='ok'?'var(--ok)':e.c==='no'?'var(--no)':'var(--ink)')}
+ const put=([x,y])=>{const f=Math.abs(x-FX())<1&&Math.abs(y-FY)<1;dot.setAttribute('transform',`translate(${x} ${f?y-44:y})`)};
+ if(anim&&lastEl&&!calm.matches){const L=lastEl.getTotalLength(),t0=performance.now(),D=750;lastEl.style.strokeDasharray=L+40;
+  const go=n=>{const k=Math.min(1,Math.max(0,(n-t0)/D)),d=L*k,pt=lastEl.getPointAtLength(d);lastEl.style.strokeDashoffset=(L+40)-(k<1?d:L+40);if(k<1){dot.setAttribute('transform',`translate(${pt.x} ${pt.y})`);raf=requestAnimationFrame(go)}else put(pos)};raf=requestAnimationFrame(go)}
+ else put(pos)}
+
+/* trace */
+function drawTrace(anim){const n=tr?tr.ev.length:0,e=n&&cur===n-1?tr.ev[cur].end:null,r=$('result');
+ $('trace').innerHTML=tr?tr.ev.slice(0,cur+1).map(x=>`<li class="${x.c}"><div>${esc(x.t)}<small>${esc(x.s)}</small></div></li>`).join(''):'';
+ r.className=e?e.c:'';r.innerHTML=e?`<b>${esc(e.h)}</b>${esc(e.s)}`:tr?`Step ${cur+1} of ${n}: ${esc(tr.ev[cur].t)}`:'Send a packet to see its path and which rule decides what happens to it.';
+ $('prev').disabled=!tr||cur<1;$('next').disabled=$('send').disabled||(!!tr&&cur>=n-1);$('all').disabled=$('send').disabled||(!!tr&&cur>=n-1);mapState(anim);drawRules()}
+const stop=()=>{clearTimeout(timer)};
+const load=()=>{const q=packet();if(!q||q.src===q.dst)return false;tr={...simulate(q,C()),q};cur=0;return true};
+const clear=()=>{stop();tr=null;cur=-1};
+const play=()=>{stop();if(!tr||cur>=tr.ev.length-1)return;timer=setTimeout(()=>{cur++;drawTrace(true);play()},cur===0?250:seg(tr.ev[cur],tr.q)?1000:1100)};
+const send=()=>{stop();if(load()){drawTrace(true);play()}};
+$('send').onclick=send;
+$('next').onclick=()=>{stop();if(!tr){if(!load())return}else if(cur<tr.ev.length-1)cur++;drawTrace(true)};
+$('prev').onclick=()=>{stop();if(cur>0)cur--;drawTrace(false)};
+$('all').onclick=()=>{stop();if(tr||load()){cur=tr.ev.length-1;drawTrace(false)}};
+
+/* rules */
+function drawRules(){const c=C(),ae=document.activeElement?.id,e=tr&&cur>=0?tr.ev[cur]:null,lint=S.ch===0||res;
+ $('rules').innerHTML=c.rules.map((r,i)=>{const on=e?.k==='rule'&&e.i===i,k=f=>on&&e.f[f]!==undefined?(e.f[f]?'m':'x'):'',pp=r.proto==='tcp'||r.proto==='udp',sh=lint?shadow(c.rules,i):-1;
+  const ad=a=>esc(aname(a)),B=(a,t,d)=>`<button type="button" id="r-${a}-${i}" data-a="${a}" data-i="${i}" aria-label="${t} rule ${i+1}" ${d?'disabled':''}>${t}</button>`;
+  return`<li class="rule ${r.on?'':'off'} ${on?(e.v?(e.v==='allow'?'hit':'hitno'):'now'):''}"><div class="say"><b>${i+1}</b><span class="act ${r.act}">${V[r.act]}</span><span class="${k('proto')}">${r.proto==='any'?'Any protocol':r.proto.toUpperCase()}</span>from<span class="${k('src')}">${ad(r.src)}</span>${pp&&r.sport!=='any'?`<span class="${k('sport')}">port ${esc(r.sport)}</span>`:''}to<span class="${k('dst')}">${ad(r.dst)}</span>${pp?`<span class="${k('dport')}">${r.dport==='any'?'any port':'port '+esc(r.dport)}</span>`:''}</div>${sh>=0?`<div class="warn">Never used: rule ${sh+1} already matches everything this rule would.</div>`:''}<div class="row">${B('up','Up',i===0)}${B('down','Down',i===c.rules.length-1)}${B('edit','Edit')}${B('off',r.on?'Turn off':'Turn on')}${B('del','Delete')}</div></li>`}).join('')||'<li class="rule soft">No rules yet. Every packet gets the default below.</li>';
+ if(ae?.startsWith('r-')){let b=$(ae);if(!b||b.disabled)b=$(ae.replace(/up|down/,m=>m==='up'?'down':'up'));b?.focus()}
+ $('policy').value=c.policy;$('stateful').value=c.stateful?'1':'0';$('stateful').disabled=!!CH[S.ch].lock;$('undo').disabled=!undo.length;$('code').textContent=iptables(c)}
+const change=fn=>{undo.push(clone(C()));fn(C());res=null;clear();save();drawP();drawTrace();drawTests()};
+$('rules').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
+ if(a==='edit'){const r=C().rules[i],k=x=>x==='any'||NET[x]||x==='net'||HOSTS[x];S.edit=i;S.f={act:r.act,proto:r.proto,src:k(r.src)?r.src:'custom',csrc:k(r.src)?'':r.src,dst:k(r.dst)?r.dst:'custom',cdst:k(r.dst)?'':r.dst,sport:r.sport==='any'?'':r.sport,dport:r.dport==='any'?'':r.dport};drawF();$('form').scrollIntoView({block:'center',behavior:calm.matches?'auto':'smooth'});$('f-act').focus({preventScroll:true});return}
+ S.edit=-1;drawF();
+ if(a==='up'||a==='down'){const j=i+(a==='up'?-1:1);b.id=`r-${a}-${j}`;change(c=>{[c.rules[i],c.rules[j]]=[c.rules[j],c.rules[i]]})}
+ if(a==='off')change(c=>{c.rules[i].on=!c.rules[i].on});if(a==='del')change(c=>{c.rules.splice(i,1)})};
+$('policy').onchange=e=>change(c=>{c.policy=e.target.value});$('stateful').onchange=e=>change(c=>{c.stateful=e.target.value==='1'});
+$('undo').onclick=()=>{if(!undo.length)return;S.cfg[S.ch]=undo.pop();S.edit=-1;res=null;clear();save();drawF();drawP();drawTrace();drawTests()};
+$('reset').onclick=()=>{S.edit=-1;drawF();change(()=>{S.cfg[S.ch]=fresh(S.ch)})};
+
+/* rule form */
+function drawF(){const f=S.f;for(const k in f)if($('f-'+k).value!==f[k])$('f-'+k).value=f[k];$('l-csrc').hidden=f.src!=='custom';$('l-cdst').hidden=f.dst!=='custom';const np=f.proto==='any'||f.proto==='icmp';$('f-sport').disabled=$('f-dport').disabled=np;
+ $('f-title').textContent=S.edit>=0?`Edit rule ${S.edit+1}`:'Add a rule';$('f-save').textContent=S.edit>=0?'Save rule':'Add rule';$('f-cancel').hidden=S.edit<0;$('f-err').hidden=true}
+$('form').addEventListener('input',e=>{S.f[e.target.id.slice(2)]=e.target.value;drawF();save()});
+$('f-cancel').onclick=()=>{S.edit=-1;S.f=blankF();drawF();save()};
+$('form').onsubmit=e=>{e.preventDefault();const f=S.f,np=f.proto==='any'||f.proto==='icmp',pt=s=>np||!s.trim()?'any':s.replace(/\s/g,'').toLowerCase(),r={act:f.act,proto:f.proto,src:f.src==='custom'?f.csrc.trim():f.src,dst:f.dst==='custom'?f.cdst.trim():f.dst,sport:pt(f.sport),dport:pt(f.dport),on:true};
+ const er=f.src==='custom'&&!cidr(r.src)?'Source must look like 192.168.1.50 or 192.168.1.0/24.':f.dst==='custom'&&!cidr(r.dst)?'Destination must look like 172.16.10.10 or 172.16.10.0/24.':!ports(r.sport)?'Source port must be any, a number, a list like 80,443 or a range like 1000-2000.':!ports(r.dport)?'Destination port must be any, a number, a list like 80,443 or a range like 1000-2000.':'';
+ if(er){$('f-err').textContent=er;$('f-err').hidden=false;return}
+ const i=S.edit;S.edit=-1;S.f=blankF();change(c=>{if(i>=0){r.on=c.rules[i].on;c.rules[i]=r}else c.rules.push(r)});drawF()};
+
+/* tests */
+const HOWOUT={ok:'got through',block:'was blocked',noreply:'arrived, but the reply was blocked',closed:'was let through',direct:'skipped the firewall'};
+const svcName=t=>SV.find(s=>s[0]===`${t.proto} ${t.dport}`)?.[1]??`${t.proto.toUpperCase()} ${t.dport}`;
+function drawTests(){const t=CH[S.ch].t;$('check').hidden=!t.length;$('run').disabled=false;
+ $('tests').innerHTML=t.map((x,i)=>{const o=res?.[i],g=o&&pass(x,o);return`<li><div>${HOSTS[x.src].n} to ${HOSTS[x.dst].n}, ${svcName(x)}<small class="${o?(g?'good':'bad'):'soft'}">${x.want==='allow'?'Should get through':'Should be blocked'}${o?`. ${g?'Correct':'Not yet'}: it ${HOWOUT[o]}`:''}</small></div><button type="button" data-t="${i}" aria-label="Trace test ${i+1}">Trace</button></li>`}).join('');
+ const k=res?res.filter((o,i)=>pass(t[i],o)).length:0,s=$('score');s.className=res?(k===t.length?'good':'bad'):'';
+ s.textContent=!res?'Trace any one of these, or check them all at once.':k<t.length?`${k} of ${t.length} correct. Trace a wrong one to see which rule decided it.`:S.ch<CH.length-1?'All correct. Challenge solved, on to the next one.':'All correct. You built the full policy.'}
+$('run').onclick=()=>{const t=CH[S.ch].t;res=t.map(x=>simulate(x,C()).out);if(res.every((o,i)=>pass(t[i],o)))S.done[S.ch]=1;save();drawNav();drawTests();drawRules()};
+$('tests').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=CH[S.ch].t[+b.dataset.t];setP([t.src,t.dst,`${t.proto} ${t.dport}`]);save();drawP();send();$('map').scrollIntoView({block:'start',behavior:calm.matches?'auto':'smooth'})};
+
+/* iptables */
+function iptables(c){const o=['iptables -F FORWARD',`iptables -P FORWARD ${c.policy==='allow'?'ACCEPT':'DROP'}`];if(c.stateful)o.push('iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT');
+ const ad=(a,s)=>a==='any'?'':a==='net'?(s?' -i eth0':' -o eth0'):` -${s?'s':'d'} ${NET[a]??HOSTS[a]?.ip??a}`,pt=(p,w)=>p==='any'?'':p.includes(',')?` -m multiport --${w}s ${p.replace(/-/g,':')}`:` --${w} ${p.replace('-',':')}`;
+ for(const r of c.rules)o.push(`${r.on?'':'# '}iptables -A FORWARD${r.proto==='any'?'':' -p '+r.proto}${ad(r.src,1)}${ad(r.dst,0)}${pt(r.sport,'sport')}${pt(r.dport,'dport')} -j ${{allow:'ACCEPT',drop:'DROP',reject:'REJECT'}[r.act]}`);
+ return'# eth0 is the Internet side\n'+o.join('\n')}
+$('copy').onclick=async()=>{let t='Copied';try{await navigator.clipboard.writeText($('code').textContent)}catch{t='Select the text to copy it'}$('copy').textContent=t;setTimeout(()=>$('copy').textContent='Copy commands',1800)};
+
+/* page */
+function drawNav(){$('nav').innerHTML=CH.map((c,i)=>`<button type="button" id="n-${i}" data-n="${i}" aria-pressed="${i===S.ch}">${c.n}${S.done[i]?' ✓':''}</button>`).join('')}
+function drawBrief(){const c=CH[S.ch];$('brief').innerHTML=`<h2>${c.n}</h2><p>${c.b}</p>${c.ul?`<ul>${c.ul.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}${c.h?`<details><summary>Show a hint</summary><p>${c.h}</p></details>`:''}`}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.ch=+b.dataset.n;S.edit=-1;S.f=blankF();undo=[];res=null;clear();setP(CH[S.ch].p);save();draw();$(`n-${S.ch}`).focus()};
+for(const k of['src','dst','svc','proto','port'])$('p-'+k).addEventListener('input',e=>{S.p[k]=e.target.value;clear();save();drawP();drawTrace()});
+function draw(){drawNav();drawBrief();drawP();drawF();drawTrace();drawTests()}
+function start(d){try{const o=d?.S??JSON.parse(localStorage.getItem(KEY));if(o&&CH[o.ch])S={...S,...o}}catch{}
+ if(!S.p)setP(CH[S.ch].p);W=$('map').clientWidth||700;drawMap();draw();
+ const ro=new ResizeObserver(()=>{const w=$('map').clientWidth;if(w&&w!==W){W=w;drawMap()}});ro.observe($('map'))}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
