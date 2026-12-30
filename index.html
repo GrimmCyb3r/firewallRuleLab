@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Firewall rule lab</title>
-<meta name="claude:search" content="A practice lab for writing firewall rules. Students add, reorder and edit allow, drop and reject rules, then send test packets and watch each one travel a metro-style network map and get compared with every rule. Includes seven graded challenges, a sandbox, stateful and stateless modes, and iptables output. Also known as a firewall simulator, ACL trainer or packet tracer.">
+<meta name="claude:search" content="A practice lab for writing firewall rules. Students add, reorder and edit allow, drop and reject rules, then send test packets and watch each one travel a metro-style network map and get compared with every rule. Students also write IDS and IPS signatures that inspect packet contents, then alert or block. Includes twelve graded challenges, a sandbox, and iptables and Snort output. Also known as a firewall simulator, intrusion detection trainer or packet tracer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#f2f4f7);--soft:light-dark(#55606c,#a9b4c0);--line:light-dark(#d5dae0,#333b46);--panel:light-dark(#f3f4f6,#191e26);--ok:light-dark(#007a44,#3ddc91);--no:light-dark(#d0190f,#ff7a70);--okbg:light-dark(#d9f5e6,#123626);--nobg:light-dark(#fde1df,#45191a);--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#f2f4f7);--soft:light-dark(#55606c,#a9b4c0);--line:light-dark(#d5dae0,#333b46);--panel:light-dark(#f3f4f6,#191e26);--ok:light-dark(#007a44,#3ddc91);--no:light-dark(#d0190f,#ff7a70);--okbg:light-dark(#d9f5e6,#123626);--nobg:light-dark(#fde1df,#45191a);--albg:light-dark(#ffedc2,#47350a);--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
@@ -26,7 +26,8 @@ label{display:block;font-size:14px;font-weight:600}
 header{background:var(--amber);color:#111418;padding-block:22px 18px}
 h1{font-size:clamp(32px,5vw,46px)}
 header :focus-visible{outline-color:#111418}
-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+nav{display:grid;gap:10px;margin-top:14px}nav div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}nav b{flex:none;width:76px}nav button{flex:none}
+@media(max-width:620px){nav b{width:100%}nav div{flex-wrap:nowrap;overflow-x:auto;padding:3px}nav b{width:auto}}
 nav button{border-color:#111418;padding:0 14px}nav button[aria-pressed=true]{background:#111418;color:#fff}
 .brief{padding-block:22px;display:grid;gap:10px}
 .brief p,.brief ul{max-width:70ch}.brief ul{margin:0;padding-left:20px}
@@ -43,14 +44,15 @@ main{display:grid;gap:32px;padding-bottom:44px}
 @media(max-width:460px){#map text{font-size:13px}#map .ip{font-size:10.5px}}
 .send{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(max-width:560px){.send{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.send>:nth-child(3){grid-column:1/-1}}
+#l-load,#l-text{grid-column:1/-1}
 #hdr{overflow-wrap:anywhere}
 #result{padding:14px 16px;border-radius:10px;background:var(--panel)}
-#result.ok{background:var(--okbg)}#result.no{background:var(--nobg)}#result b{font-size:19px;display:block;line-height:1.25}
+#result.ok{background:var(--okbg)}#result.no{background:var(--nobg)}#result.al{background:var(--albg)}#load{overflow-wrap:anywhere}#result b{font-size:19px;display:block;line-height:1.25}
 #trace{margin:0;padding:0;list-style:none}
 #trace li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding-bottom:12px;position:relative}
 #trace li::before{content:"";width:16px;height:16px;border-radius:50%;border:4px solid var(--ink);background:var(--bg);margin-top:4px;z-index:1}
 #trace li:not(:last-child)::after{content:"";position:absolute;left:6px;top:14px;bottom:-6px;width:4px;background:var(--line)}
-#trace .ok::before{border-color:var(--ok)}#trace .no::before{border-color:var(--no)}#trace .skip::before{border-color:var(--soft)}
+#trace .ok::before{border-color:var(--ok)}#trace .no::before{border-color:var(--no)}#trace .al::before{border-color:var(--amber)}#trace .skip::before{border-color:var(--soft)}
 #trace small{display:block;font-size:14px;color:var(--soft)}
 </style>
 <main class="wrap">
@@ -62,8 +64,10 @@ main{display:grid;gap:32px;padding-bottom:44px}
   <label>Service<select id="p-svc"></select></label>
   <label id="l-proto">Protocol<select id="p-proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
   <label id="l-port">Destination port<input id="p-port" inputmode="numeric"></label>
+  <label id="l-load">Contents<select id="p-load"></select></label>
+  <label id="l-text">Your own contents<input id="p-text" placeholder="GET /index.html"></label>
  </div>
- <p id="hdr" class="soft"></p>
+ <div class="soft"><p id="hdr"></p><p id="load"></p></div>
  <div class="row"><button class="go" id="send">Send packet</button><button id="prev">Step back</button><button id="next">Step forward</button><button id="all">Skip to end</button></div>
  <div id="result" aria-live="polite"></div>
  <ol id="trace"></ol>
@@ -76,7 +80,8 @@ main{display:grid;gap:32px;padding-bottom:44px}
 .say{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .say b{font-weight:800}.say span{padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
 .say .m{background:var(--okbg)}.say .x{background:var(--nobg);text-decoration:underline 2px var(--no)}
-.act{color:#fff;font-weight:600}.act.allow{background:#007a44}.act.drop{background:#c5170d}.act.reject{background:#8a3ab9}
+.act{color:#fff;font-weight:600}.act.allow{background:#007a44}.act.drop{background:#c5170d}.act.reject{background:#8a3ab9}.act.alert{background:var(--amber);color:#111418}.rule.hital{border-color:var(--amber)}
+#ids{display:grid;gap:14px}#ids .rules{margin:0}#log{margin:0;padding-left:20px}
 .rule .row{gap:4px}.rule button{border:0;padding:0 10px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 .warn{font-size:14px;color:var(--no)}
 .last{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -89,8 +94,9 @@ h3{font-size:18px}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 pre{overflow-x:auto;background:var(--panel);padding:14px;border-radius:10px;font-size:14px;margin:0 0 10px}
 </style>
-<div class="col">
- <div class="row" style="justify-content:space-between"><h2>Rules, checked top to bottom</h2><div class="row"><button id="undo">Undo</button><button id="reset">Reset</button></div></div>
+<div class="col" id="right">
+ <div class="row" id="tools"><button id="undo">Undo</button><button id="reset">Reset this challenge</button></div>
+ <h2 id="rh">Firewall rules, checked top to bottom</h2>
  <ol class="rules" id="rules"></ol>
  <div class="last">
   <label>If no rule matches<select id="policy"><option value="drop">Drop the packet</option><option value="allow">Allow the packet</option></select></label>
@@ -111,9 +117,33 @@ pre{overflow-x:auto;background:var(--panel);padding:14px;border-radius:10px;font
   <p class="warn" id="f-err" role="alert" hidden></p>
   <div class="row"><button class="go" id="f-save">Add rule</button><button type="button" id="f-cancel" hidden>Cancel edit</button></div>
  </form>
+ <section id="ids" aria-label="IDS and IPS">
+  <h2>IDS and IPS signatures, all checked</h2>
+  <div class="last">
+   <label>Inspection<select id="mode"><option value="off">Off</option><option value="ids">IDS: watch a copy, alert only</option><option value="ips">IPS: sit in the path, can block</option></select></label>
+   <label>HTTPS contents<select id="tls"><option value="0">Leave encrypted</option><option value="1">Decrypt to inspect</option></select></label>
+  </div>
+  <ul class="rules" id="sigs"></ul>
+  <form id="gform" autocomplete="off">
+   <h3 id="g-title">Add a signature</h3>
+   <div class="f">
+    <label>Name<input id="g-name" placeholder="SQL injection" maxlength="60"></label>
+    <label>Action<select id="g-act"><option value="alert">Alert</option><option value="drop">Drop and alert</option></select></label>
+    <label>Source<select id="g-src"></select></label>
+    <label>Destination<select id="g-dst"></select></label>
+    <label>Destination port (TCP)<input id="g-dport" placeholder="any"></label>
+    <label>Contents include<input id="g-content" placeholder="text to look for" maxlength="80"></label>
+   </div>
+   <p class="soft" style="font-size:14px">Upper and lower case are treated the same.</p>
+   <p class="warn" id="g-err" role="alert" hidden></p>
+   <div class="row"><button class="go" id="g-save">Add signature</button><button type="button" id="g-cancel" hidden>Cancel edit</button></div>
+  </form>
+  <div><h3>Alert log</h3><ul id="log"></ul></div>
+  <details><summary>See these signatures as Snort rules</summary><pre id="snort"></pre><button type="button" id="scopy">Copy Snort rules</button></details>
+ </section>
  <section id="check" class="col" style="gap:12px"><div class="row" style="justify-content:space-between"><h2>Required results</h2><button class="go" id="run">Check my rules</button></div><p id="score" aria-live="polite"></p><ul id="tests"></ul></section>
  <details id="ipt"><summary>See these rules as iptables commands</summary><pre id="code"></pre><button id="copy">Copy commands</button></details>
- <p class="soft" style="font-size:14px">Simplified on purpose: private addresses are reached directly, with no NAT, and the hosts and addresses are examples.</p>
+ <p class="soft" style="font-size:14px">Simplified on purpose: private addresses are reached directly, with no NAT, and the inspector reads each request but not the reply. Hosts, addresses and attacks are examples.</p>
 </div>
 </main>
 
@@ -153,10 +183,23 @@ function judge(p,cfg,ev,dir){for(let i=0;i<cfg.rules.length;i++){const r=cfg.rul
   if(m.ok){ev.push({k:'rule',i,f:m.f,dir,c:r.act==='allow'?'ok':'no',v:r.act,t:`Rule ${i+1} matches: ${V[r.act].toLowerCase()}`,s:'Every field fits, so the firewall stops checking here.'});return r.act}
   ev.push({k:'rule',i,f:m.f,dir,c:'skip',t:`Rule ${i+1} does not match`,s:why(r,p,m.f)})}
  ev.push({k:'policy',dir,c:cfg.policy==='allow'?'ok':'no',v:cfg.policy,t:`No rule matched: default is ${cfg.policy}`,s:'The packet reached the bottom of the list.'});return cfg.policy}
-function simulate(q,cfg){const a=HOSTS[q.src],b=HOSTS[q.dst],ev=[],ic=q.proto==='icmp';
+const PAY={none:{n:'Nothing special',x:''},page:{n:'Normal page request',x:'GET /index.html'},search:{n:'Search for “select courses”',x:'GET /search?q=how to select courses'},union:{n:'Search for “student union”',x:'GET /search?q=student union hours'},
+ sqli:{n:'SQL injection: login bypass',x:"GET /login?user=' OR '1'='1",bad:1},sqlu:{n:'SQL injection: data theft',x:'GET /item?id=1 UNION SELECT name, password FROM users',bad:1},trav:{n:'Path traversal',x:'GET /files?name=../../etc/passwd',bad:1},beacon:{n:'Malware check-in',x:'POST /beacon host=infected-pc status=ready',bad:1},custom:{n:'Type your own',x:''}};
+const body=q=>q.load==='custom'?(q.text||''):PAY[q.load||'none'].x;
+const sealed=q=>q.proto==='tcp'&&[443,22,3389].includes(q.dport);
+/* every signature is compared, unlike firewall rules */
+function inspect(q,p,cfg,ev){const d=cfg.ids,al=[];if(!d||d.mode==='off')return{al,drop:false};
+ const ips=d.mode==='ips',x=body(q),enc=sealed(q)&&!(q.dport===443&&d.tls);let drop=false;
+ ev.push({k:'insp',c:'',t:ips?'The IPS holds the packet and inspects it':'The IDS inspects a copy of the packet',s:enc?'The contents are encrypted, so it can read only the header.':x?'It reads: '+x:'There is nothing notable in the contents.'});
+ d.sigs.forEach((g,i)=>{if(!g.on)return;const m=match({...g,proto:'tcp',sport:'any'},p),cm=!g.content||(!enc&&x.toLowerCase().includes(g.content.toLowerCase())),f={...m.f,content:cm};
+  if(m.ok&&cm){const b=ips&&g.act==='drop';drop||=b;al.push({name:g.name,b});ev.push({k:'sig',i,f,c:b?'no':'al',v:b?'drop':'alert',t:`Signature “${g.name}” matches: ${b?'drop and alert':'alert'}`,s:!ips&&g.act==='drop'?'It is set to drop, but an IDS only has a copy. All it can do is alert.':'Everything in the signature fits this packet.'})}
+  else ev.push({k:'sig',i,f,c:'skip',t:`Signature “${g.name}” does not match`,s:!m.ok?why({...g,proto:'tcp',sport:'any'},p,m.f):enc?'It looks for text in the contents, and those are encrypted.':`“${g.content}” is not in the contents.`})});
+ if(!d.sigs.some(g=>g.on))ev.push({k:'nosig',c:'skip',t:'No signatures to compare',s:'With no signatures, inspection finds nothing.'});
+ return{al,drop}}
+function simulate(q,cfg){let al=[];const a=HOSTS[q.src],b=HOSTS[q.dst],ev=[],ic=q.proto==='icmp';
  const p={proto:q.proto,sip:a.ip,dip:b.ip,sport:ic?0:51514,dport:ic?0:q.dport};
  const open=ic||b.l.includes(q.proto+q.dport),what=ic?'ping':`${q.proto.toUpperCase()} port ${q.dport}`;
- const end=(out,c,h,s)=>{ev.at(-1).end={c,h,s};return{ev,out,p}};
+ const end=(out,c,h,s)=>{ev.at(-1).end={c,h,s};return{ev,out,p,al}};
  ev.push({k:'start',c:'',t:`${a.n} sends the packet`,s:show(p)});
  if(a.z===b.z){ev.push({k:'direct',c:'ok',t:`Travels straight across the ${ZN[a.z]}`,s:'Both hosts are in the same network, so the packet never goes through this firewall.'});
   return end('direct','ok','Delivered without meeting the firewall','Firewall rules cannot filter traffic inside one network. Host firewalls or separate networks do that.')}
@@ -164,6 +207,8 @@ function simulate(q,cfg){const a=HOSTS[q.src],b=HOSTS[q.dst],ev=[],ic=q.proto===
  const v=judge(p,cfg,ev,'req');
  if(v==='drop')return end('block','no','Dropped at the firewall',`${b.n} never sees it. ${a.n} gets no answer and waits until it times out.`);
  if(v==='reject')return end('block','no','Rejected at the firewall',`${b.n} never sees it. ${a.n} is told right away that the connection was refused.`);
+ const ins=inspect(q,p,cfg,ev),bad=PAY[q.load||'none'].bad;al=ins.al;
+ if(ins.drop){ev.push({k:'ipsdrop',c:'no',t:'The IPS drops the packet',s:'It sits in the path, so nothing goes any further.'});return end('ips','no','Blocked by the IPS',`The firewall allowed it, but the contents matched a signature. ${b.n} never sees it.${bad||q.load==='custom'?'':' This request was harmless, so this is a false positive.'}`)}
  ev.push({k:'out',c:'ok',t:`Forwarded to the ${ZN[b.z]} and reaches ${b.n}`,s:open?`${b.n} accepts ${what}.`:`Nothing on ${b.n} is listening on ${what}.`});
  if(!open)return end('closed','ok','Allowed, but nobody is listening',`The firewall let it through, but ${b.n} has no service on ${what}. An unneeded open path is still a risk.`);
  const r={proto:p.proto,sip:p.dip,dip:p.sip,sport:p.dport,dport:p.sport};
@@ -171,12 +216,14 @@ function simulate(q,cfg){const a=HOSTS[q.src],b=HOSTS[q.dst],ev=[],ic=q.proto===
  if(cfg.stateful)ev.push({k:'state',c:'ok',t:'Connection table: reply allowed',s:'The firewall remembers it allowed this connection, so the reply skips the rules.'});
  else{const w=judge(r,cfg,ev,'rep');if(w!=='allow')return end('noreply','no','Request arrived, but the reply was blocked',`A stateless firewall treats the reply as a new packet. It comes from source port ${r.sport||'none (ICMP)'} on ${b.n}, and no rule allows that.`)}
  ev.push({k:'home',c:'ok',t:`Reply reaches ${a.n}`,s:'The round trip is complete.'});
- return end('ok','ok','Allowed through',`${a.n} reached ${b.n} on ${what} and got a reply.`)}
-const pass=(t,o)=>t.want==='allow'?o==='ok':o==='block';
+ if(al.length)return end('ok','al','Got through, and raised an alert',`${a.n} reached ${b.n}. ${cfg.ids.mode==='ids'?'An IDS records what it sees but cannot stop it.':'The matching signature is set to alert, not drop.'}${bad||q.load==='custom'?'':' This request was harmless, so this is a false positive.'}`);
+ return end('ok','ok','Allowed through',`${a.n} reached ${b.n} on ${what} and got a reply.${bad&&cfg.ids&&cfg.ids.mode!=='off'?' The contents were an attack, and no signature caught it.':''}`)}
+const pass=(t,o)=>t.want==='allow'?o.out==='ok'&&!o.al.length:t.want==='alert'?o.out==='ok'&&o.al.length>0:o.out==='block'||o.out==='ips';
+const G=(act,name,src,dst,dport,content)=>({act,name,src,dst,dport,content,on:true});
 const R=(act,proto,src,dst,dport='any',sport='any')=>({act,proto,src,dst,dport,sport,on:true});
-const T=(src,dst,svc,want)=>{const[proto,port]=svc.split(' ');return{src,dst,proto,dport:+port||0,want}};
+const T=(src,dst,svc,want,load='none')=>{const[proto,port]=svc.split(' ');return{src,dst,proto,dport:+port||0,want,load}};
 const CH=[
-{n:'Sandbox',b:'No goals here. Write any rules you like and test them with any packet.',st:[R('allow','tcp','net','web','80,443'),R('drop','any','bad','any'),R('allow','tcp','lan','net','80,443')],t:[],p:['home','web','tcp 443']},
+{n:'Sandbox',b:'No goals here. Write any rules you like and test them with any packet.',st:[R('allow','tcp','net','web','80,443'),R('drop','any','bad','any'),R('allow','tcp','lan','net','80,443')],t:[],p:['home','web','tcp 80','sqli'],ids:{mode:'ids',tls:false,sigs:[G('alert','SQL injection','net','web','80,443',"' OR '"),G('drop','Path traversal','any','web','80,443','../')]}},
 {n:'Open the website',b:'The web server in the DMZ is live, but nobody can reach it. Let the Internet visit it over HTTP (80) and HTTPS (443), and nothing more.',h:'One rule can hold two ports: write 80,443. Be specific about the destination.',st:[],p:['home','web','tcp 443'],
  t:[T('home','web','tcp 443','allow'),T('home','web','tcp 80','allow'),T('home','web','tcp 22','deny'),T('home','mail','tcp 443','deny'),T('home','student','tcp 3389','deny')]},
 {n:'Let the LAN browse',b:'Everyone in the LAN needs to browse the web (TCP 80 and 443) and look up names with DNS (UDP 53). Nobody on the Internet may start a connection to the LAN.',h:'You need two rules, because a rule holds one protocol. The replies come back by themselves on a stateful firewall.',st:[],p:['student','site','tcp 443'],
@@ -190,29 +237,46 @@ const CH=[
 {n:'No memory',b:'This older firewall is stateless: it forgets connections and checks every reply against the rules. HTTPS requests reach the web server but the answers never get out. Fix that without letting the web server start its own connections to the Internet.',h:'Swap the direction. In the reply, 443 is the source port, and the destination port is a random high number.',st:[R('allow','tcp','net','web','443')],lock:true,p:['home','web','tcp 443'],
  t:[T('home','web','tcp 443','allow'),T('web','site','tcp 443','deny'),T('web','site','tcp 80','deny'),T('home','web','tcp 22','deny')]},
 {n:'Full policy',b:'Start from nothing and build the whole policy:',ul:['The Internet can reach the web server (TCP 80, 443) and the mail server (TCP 25).','The attacker at 198.51.100.66 is blocked from everything.','The LAN can browse (TCP 80, 443) and use DNS (UDP 53), except the database, which must never reach the Internet.','Only the Admin PC can SSH (TCP 22) to the DMZ.','The web server can reach the database on TCP 3306.','Everything else is blocked.'],h:'Write the two blocks first, then the allows. The default policy handles “everything else”.',st:[],p:['home','web','tcp 443'],
- t:[T('home','web','tcp 443','allow'),T('home','web','tcp 80','allow'),T('home','mail','tcp 25','allow'),T('bad','web','tcp 443','deny'),T('bad','mail','tcp 25','deny'),T('student','site','tcp 443','allow'),T('student','dns','udp 53','allow'),T('db','site','tcp 443','deny'),T('admin','web','tcp 22','allow'),T('admin','mail','tcp 22','allow'),T('student','web','tcp 22','deny'),T('web','db','tcp 3306','allow'),T('mail','db','tcp 3306','deny'),T('home','web','tcp 22','deny'),T('home','student','tcp 3389','deny')]}];
+ t:[T('home','web','tcp 443','allow'),T('home','web','tcp 80','allow'),T('home','mail','tcp 25','allow'),T('bad','web','tcp 443','deny'),T('bad','mail','tcp 25','deny'),T('student','site','tcp 443','allow'),T('student','dns','udp 53','allow'),T('db','site','tcp 443','deny'),T('admin','web','tcp 22','allow'),T('admin','mail','tcp 22','allow'),T('student','web','tcp 22','deny'),T('web','db','tcp 3306','allow'),T('mail','db','tcp 3306','deny'),T('home','web','tcp 22','deny'),T('home','student','tcp 3389','deny')]},
+{n:'Spot the attack',b:'A firewall reads only the header: addresses, protocol and ports. An attack on an open port looks just like a normal visit. An IDS reads the contents too. Write alert signatures that catch the SQL injection login bypass and the path traversal, without raising alarms on normal visitors.',h:'Send each attack and read its contents. Find a short piece of text that an attack needs and a normal request would not have, such as ../',st:[R('allow','tcp','net','web','80')],p:['bad','web','tcp 80','sqli'],lockMode:true,ids:{mode:'ids',tls:false,sigs:[]},
+ t:[T('bad','web','tcp 80','alert','sqli'),T('home','web','tcp 80','alert','trav'),T('home','web','tcp 80','allow','page'),T('home','web','tcp 80','allow','union')]},
+{n:'Alert or block',b:'The signatures work and the alerts are arriving, but the attacks still reach the web server. Stop them while normal visitors keep getting in. The attacks come from many addresses, so blocking one address is not enough.',h:'Two things must change: where the inspector sits, and what each signature does on a match.',st:[R('allow','tcp','net','web','80')],p:['home','web','tcp 80','sqli'],ids:{mode:'ids',tls:false,sigs:[G('alert','SQL injection','net','web','80',"' OR '"),G('alert','Path traversal','net','web','80','../')]},
+ t:[T('home','web','tcp 80','deny','sqli'),T('bad','web','tcp 80','deny','sqli'),T('home','web','tcp 80','deny','trav'),T('home','web','tcp 80','allow','page')]},
+{n:'False alarm',b:'Students say the site search is broken. The IPS signature meant to stop database theft is blocking harmless searches too. Tune it so the attack is still blocked and the searches work.',h:'Neither “select” nor “union” is suspicious alone. Look at how the attack uses them.',st:[R('allow','tcp','net','web','80')],p:['home','web','tcp 80','search'],ids:{mode:'ips',tls:false,sigs:[G('drop','Database theft','net','web','80','select')]},
+ t:[T('home','web','tcp 80','allow','search'),T('home','web','tcp 80','allow','union'),T('home','web','tcp 80','allow','page'),T('bad','web','tcp 80','deny','sqlu')]},
+{n:'Hidden in HTTPS',b:'The IPS stops this attack over HTTP, but the attacker has switched to HTTPS and walks straight past it. Block the attack on both ports.',h:'Trace the HTTPS attack and read each step. Two things stop the signature from matching.',st:[R('allow','tcp','net','web','80,443')],p:['bad','web','tcp 443','sqli'],ids:{mode:'ips',tls:false,sigs:[G('drop','SQL injection','net','web','80',"' OR '")]},
+ t:[T('bad','web','tcp 443','deny','sqli'),T('bad','web','tcp 80','deny','sqli'),T('home','web','tcp 443','allow','page'),T('home','web','tcp 80','allow','page')]},
+{n:'Phone home',b:'Malware on a LAN computer is checking in with a server on the Internet over HTTP. The firewall allows it, because it looks like ordinary browsing. Block the check-ins from any LAN computer without stopping anyone from browsing.',h:'This traffic is leaving, not arriving. Set the source and destination to match.',st:[R('allow','tcp','lan','net','80,443')],p:['student','site','tcp 80','beacon'],ids:{mode:'ips',tls:false,sigs:[]},
+ t:[T('student','site','tcp 80','deny','beacon'),T('admin','site','tcp 80','deny','beacon'),T('student','site','tcp 80','allow','page'),T('admin','site','tcp 80','allow','search')]}];
+const FIRST=8;
 /*END*/
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),clone=x=>JSON.parse(JSON.stringify(x));
 const SV=[['tcp 443','HTTPS (TCP 443)'],['tcp 80','HTTP (TCP 80)'],['tcp 22','SSH (TCP 22)'],['udp 53','DNS (UDP 53)'],['tcp 25','SMTP mail (TCP 25)'],['tcp 3306','MySQL (TCP 3306)'],['tcp 3389','Remote desktop (TCP 3389)'],['tcp 23','Telnet (TCP 23)'],['icmp 0','Ping (ICMP)'],['custom','Other port']];
 const KEY='fwlab1',calm=matchMedia('(prefers-reduced-motion:reduce)');
 const blankF=()=>({act:'allow',proto:'tcp',src:'any',dst:'any',csrc:'',cdst:'',sport:'',dport:''});
-const fresh=i=>({rules:clone(CH[i].st),policy:'drop',stateful:!CH[i].lock});
-let S={ch:1,cfg:{},done:{},p:null,f:blankF(),edit:-1},undo=[],res=null,tr=null,cur=-1,timer=0,raf=0;
-const C=()=>S.cfg[S.ch]??=fresh(S.ch);
+const fresh=i=>({rules:clone(CH[i].st),policy:'drop',stateful:!CH[i].lock,ids:clone(CH[i].ids??{mode:'off',tls:false,sigs:[]})});
+const blankG=()=>({name:'',act:'alert',src:'any',dst:'any',dport:'',content:''});
+let S={ch:1,cfg:{},done:{},p:null,f:blankF(),edit:-1,g:blankG(),gi:-1},log=[],undo=[],res=null,tr=null,cur=-1,timer=0,raf=0;
+const C=()=>{const c=S.cfg[S.ch]??=fresh(S.ch);c.ids??=fresh(S.ch).ids;return c};
+const hasIds=()=>!!CH[S.ch].ids;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const opt=(v,t)=>`<option value="${v}">${t}</option>`;
 const groups=f=>['net','dmz','lan'].map(z=>`<optgroup label="${ZN[z]}">${f(z)}${Object.keys(HOSTS).filter(h=>HOSTS[h].z===z).map(h=>opt(h,`${HOSTS[h].n} (${HOSTS[h].ip})`)).join('')}</optgroup>`).join('');
 $('p-src').innerHTML=$('p-dst').innerHTML=groups(()=>'');
 $('f-src').innerHTML=$('f-dst').innerHTML=opt('any','Anywhere')+groups(z=>opt(z,z==='net'?'All of the Internet':`Whole ${ZN[z]} (${NET[z]})`))+opt('custom','Type an address');
+$('g-src').innerHTML=$('g-dst').innerHTML=opt('any','Anywhere')+groups(z=>opt(z,z==='net'?'All of the Internet':`Whole ${ZN[z]}`));
+$('p-load').innerHTML=[['Normal',k=>!PAY[k].bad],['Attacks',k=>PAY[k].bad]].map(([n,t])=>`<optgroup label="${n}">${Object.keys(PAY).filter(t).map(k=>opt(k,PAY[k].n)).join('')}</optgroup>`).join('');
 $('p-svc').innerHTML=SV.map(s=>opt(...s)).join('');
 
 /* packet */
-const setP=a=>{S.p={src:a[0],dst:a[1],svc:a[2],proto:'tcp',port:'8080'}};
-const packet=()=>{const p=S.p;if(p.svc!=='custom'){const[a,b]=p.svc.split(' ');return{src:p.src,dst:p.dst,proto:a,dport:+b}}
+const setP=a=>{S.p={src:a[0],dst:a[1],svc:a[2],proto:'tcp',port:'8080',load:a[3]||'none',text:''}};
+const packet=()=>{const q=head();return q&&hasIds()?{...q,load:S.p.load||'none',text:S.p.text}:q};
+const head=()=>{const p=S.p;if(p.svc!=='custom'){const[a,b]=p.svc.split(' ');return{src:p.src,dst:p.dst,proto:a,dport:+b}}
  return/^\d{1,5}$/.test(p.port.trim())&&+p.port>0&&+p.port<65536?{src:p.src,dst:p.dst,proto:p.proto,dport:+p.port}:null};
 function drawP(){const p=S.p,cu=p.svc==='custom';$('p-src').value=p.src;$('p-dst').value=p.dst;$('p-svc').value=p.svc;$('p-proto').value=p.proto;if($('p-port').value!==p.port)$('p-port').value=p.port;
+ $('p-load').value=p.load||'none';if($('p-text').value!==(p.text||''))$('p-text').value=p.text||'';$('l-load').hidden=!hasIds();$('l-text').hidden=!hasIds()||p.load!=='custom';
  $('l-proto').hidden=$('l-port').hidden=!cu;const q=packet(),bad=!q?'Enter a port from 1 to 65535.':p.src===p.dst?'Choose two different hosts.':'';
- $('send').disabled=!!bad;$('hdr').textContent=bad||'Packet header: '+show(simulate(q,C()).p)}
+ $('send').disabled=!!bad;$('hdr').textContent=bad||'Packet header: '+show(simulate(q,C()).p);const x=q&&hasIds()?body(q):'';$('load').textContent=x?`Contents${sealed(q)?' (encrypted on the way)':''}: ${x}`:''}
 
 /* map */
 const NS=(t,a,x='')=>`<${t} ${Object.entries(a).map(([k,v])=>`${k}="${v}"`).join(' ')}>${x}</${t}>`;
@@ -230,20 +294,22 @@ function drawMap(){const f=FX();let o='';
  for(const h in HOSTS){const[x,y]=at(h),up=HOSTS[h].z==='net';o+=NS('circle',{cx:x,cy:y,r:10,fill:'var(--bg)',stroke:'var(--ink)','stroke-width':4,id:'st-'+h})+NS('text',{x,y:up?y-37:y+31,'text-anchor':'middle'},HOSTS[h].n)+NS('text',{x,y:up?y-20:y+48,'text-anchor':'middle',class:'ip'},HOSTS[h].ip)}
  const w=Math.min(132,f*1.6);
  o+=NS('rect',{x:f-w/2,y:FY-31,width:w,height:62,rx:9,fill:'var(--bg)',stroke:'var(--ink)','stroke-width':4,id:'fw'})+NS('text',{x:f,y:FY-4,'text-anchor':'middle'},'Firewall')+NS('text',{x:f,y:FY+16,'text-anchor':'middle',id:'fwt',style:'font-size:13px'},'');
+ const im=C().ids.mode;if(im!=='off')o+=NS('rect',{x:f-w/2,y:FY+31,width:w,height:50,rx:9,fill:'var(--albg)',stroke:'var(--ink)','stroke-width':4,id:'idb','stroke-dasharray':im==='ids'?'7 5':'none'})+NS('text',{x:f,y:FY+51,'text-anchor':'middle'},im==='ids'?'IDS (copy)':'IPS (inline)')+NS('text',{x:f,y:FY+70,'text-anchor':'middle',id:'idt',style:'font-size:13px'},'');
  o+='<g id="dot" visibility="hidden"><rect x="-13" y="-9" width="26" height="18" rx="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><path d="M-12 -7L0 3L12 -7" fill="none" stroke="var(--ink)" stroke-width="2.5"/></g>';
  $('map').innerHTML=o;mapState(false)}
 /* segment travelled during event e: points and colour */
 function seg(e,q){const a=toFw(q.src),b=toFw(q.dst).reverse();
  return{in:[a,'var(--ink)'],out:[b,'var(--ok)'],back:[[...b].reverse(),'var(--ok)'],home:[[...a].reverse(),'var(--ok)'],direct:[[at(q.src),at(q.dst)],'var(--ok)']}[e.k]}
-function mapState(anim){cancelAnimationFrame(raf);const g=$('paths'),dot=$('dot');g.innerHTML='';$('fwt').textContent='';$('fw').setAttribute('stroke','var(--ink)');
+function mapState(anim){cancelAnimationFrame(raf);const g=$('paths'),dot=$('dot');g.innerHTML='';$('fwt').textContent='';if($('idt')){$('idt').textContent='';$('idb').setAttribute('stroke','var(--ink)')}$('fw').setAttribute('stroke','var(--ink)');
  if(!tr||cur<0){dot.setAttribute('visibility','hidden');return}
  dot.setAttribute('visibility','visible');const ev=tr.ev.slice(0,cur+1),q=tr.q;let pos=at(q.src),lastEl=null,lastSeg=null;
  ev.forEach((e,i)=>{const s=seg(e,q);if(s){const el=document.createElementNS('http://www.w3.org/2000/svg','path');
-   const back=e.k==='back'||e.k==='home',c=e.k==='in'?(ev.some(x=>x.dir==='req'&&x.v&&x.v!=='allow')?'var(--no)':ev.some(x=>x.dir==='req'&&x.v)?'var(--ok)':'var(--soft)'):e.k==='back'&&ev.some(x=>x.dir==='rep'&&x.v&&x.v!=='allow')?'var(--no)':s[1];
+   const back=e.k==='back'||e.k==='home',c=e.k==='in'?(ev.some(x=>x.k==='ipsdrop')||ev.some(x=>x.dir==='req'&&x.v&&x.v!=='allow')?'var(--no)':ev.some(x=>x.dir==='req'&&x.v)?'var(--ok)':'var(--soft)'):e.k==='back'&&ev.some(x=>x.dir==='rep'&&x.v&&x.v!=='allow')?'var(--no)':s[1];
    el.setAttribute('d',pd(s[0]));el.setAttribute('fill','none');el.setAttribute('stroke',c);el.setAttribute('stroke-width',back?7:19);el.setAttribute('stroke-linejoin','round');el.setAttribute('stroke-linecap','round');if(!back)el.setAttribute('opacity','.55');
    g.append(el);pos=s[0].at(-1);if(i===cur){lastEl=el;lastSeg=s[0]}}});
  const e=ev.at(-1),t={rule:e.v?`Rule ${e.i+1}: ${e.v}`:`Rule ${e.i+1}: no`,policy:`Default: ${e.v}`,state:'Known reply'}[e.k];
  if(t){$('fwt').textContent=t;$('fw').setAttribute('stroke',e.c==='ok'?'var(--ok)':e.c==='no'?'var(--no)':'var(--ink)')}
+ const it={insp:'Reading',sig:e.v?'Match: '+e.v:'No match',nosig:'No signatures',ipsdrop:'Dropped'}[e.k];if(it&&$('idt')){$('idt').textContent=it;if(e.c!=='skip')$('idb').setAttribute('stroke',e.c==='no'?'var(--no)':e.c==='al'?'var(--amber)':'var(--ink)')}
  const put=([x,y])=>{const f=Math.abs(x-FX())<1&&Math.abs(y-FY)<1;dot.setAttribute('transform',`translate(${x} ${f?y-44:y})`)};
  if(anim&&lastEl&&!calm.matches){const L=lastEl.getTotalLength(),t0=performance.now(),D=750;lastEl.style.strokeDasharray=L+40;
   const go=n=>{const k=Math.min(1,Math.max(0,(n-t0)/D)),d=L*k,pt=lastEl.getPointAtLength(d);lastEl.style.strokeDashoffset=(L+40)-(k<1?d:L+40);if(k<1){dot.setAttribute('transform',`translate(${pt.x} ${pt.y})`);raf=requestAnimationFrame(go)}else put(pos)};raf=requestAnimationFrame(go)}
@@ -253,7 +319,9 @@ function mapState(anim){cancelAnimationFrame(raf);const g=$('paths'),dot=$('dot'
 function drawTrace(anim){const n=tr?tr.ev.length:0,e=n&&cur===n-1?tr.ev[cur].end:null,r=$('result');
  $('trace').innerHTML=tr?tr.ev.slice(0,cur+1).map(x=>`<li class="${x.c}"><div>${esc(x.t)}<small>${esc(x.s)}</small></div></li>`).join(''):'';
  r.className=e?e.c:'';r.innerHTML=e?`<b>${esc(e.h)}</b>${esc(e.s)}`:tr?`Step ${cur+1} of ${n}: ${esc(tr.ev[cur].t)}`:'Send a packet to see its path and which rule decides what happens to it.';
- $('prev').disabled=!tr||cur<1;$('next').disabled=$('send').disabled||(!!tr&&cur>=n-1);$('all').disabled=$('send').disabled||(!!tr&&cur>=n-1);mapState(anim);drawRules()}
+ $('prev').disabled=!tr||cur<1;$('next').disabled=$('send').disabled||(!!tr&&cur>=n-1);$('all').disabled=$('send').disabled||(!!tr&&cur>=n-1);mapState(anim);
+ if(tr&&!tr.logged&&tr.al.length&&(cur===n-1||tr.ev.slice(cur+1).every(x=>x.k!=='sig'))){tr.logged=1;for(const x of tr.al)log.unshift(`${x.name}: ${HOSTS[tr.q.src].n} to ${HOSTS[tr.q.dst].n}, ${x.b?'blocked':'alert only'}`);log.length=Math.min(log.length,8)}
+ drawRules();drawSigs()}
 const stop=()=>{clearTimeout(timer)};
 const load=()=>{const q=packet();if(!q||q.src===q.dst)return false;tr={...simulate(q,C()),q};cur=0;return true};
 const clear=()=>{stop();tr=null;cur=-1};
@@ -271,15 +339,15 @@ function drawRules(){const c=C(),ae=document.activeElement?.id,e=tr&&cur>=0?tr.e
   return`<li class="rule ${r.on?'':'off'} ${on?(e.v?(e.v==='allow'?'hit':'hitno'):'now'):''}"><div class="say"><b>${i+1}</b><span class="act ${r.act}">${V[r.act]}</span><span class="${k('proto')}">${r.proto==='any'?'Any protocol':r.proto.toUpperCase()}</span>from<span class="${k('src')}">${ad(r.src)}</span>${pp&&r.sport!=='any'?`<span class="${k('sport')}">port ${esc(r.sport)}</span>`:''}to<span class="${k('dst')}">${ad(r.dst)}</span>${pp?`<span class="${k('dport')}">${r.dport==='any'?'any port':'port '+esc(r.dport)}</span>`:''}</div>${sh>=0?`<div class="warn">Never used: rule ${sh+1} already matches everything this rule would.</div>`:''}<div class="row">${B('up','Up',i===0)}${B('down','Down',i===c.rules.length-1)}${B('edit','Edit')}${B('off',r.on?'Turn off':'Turn on')}${B('del','Delete')}</div></li>`}).join('')||'<li class="rule soft">No rules yet. Every packet gets the default below.</li>';
  if(ae?.startsWith('r-')){let b=$(ae);if(!b||b.disabled)b=$(ae.replace(/up|down/,m=>m==='up'?'down':'up'));b?.focus()}
  $('policy').value=c.policy;$('stateful').value=c.stateful?'1':'0';$('stateful').disabled=!!CH[S.ch].lock;$('undo').disabled=!undo.length;$('code').textContent=iptables(c)}
-const change=fn=>{undo.push(clone(C()));fn(C());res=null;clear();save();drawP();drawTrace();drawTests()};
+const change=fn=>{undo.push(clone(C()));fn(C());res=null;clear();save();drawMap();drawP();drawTrace();drawTests()};
 $('rules').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
  if(a==='edit'){const r=C().rules[i],k=x=>x==='any'||NET[x]||x==='net'||HOSTS[x];S.edit=i;S.f={act:r.act,proto:r.proto,src:k(r.src)?r.src:'custom',csrc:k(r.src)?'':r.src,dst:k(r.dst)?r.dst:'custom',cdst:k(r.dst)?'':r.dst,sport:r.sport==='any'?'':r.sport,dport:r.dport==='any'?'':r.dport};drawF();$('form').scrollIntoView({block:'center',behavior:calm.matches?'auto':'smooth'});$('f-act').focus({preventScroll:true});return}
  S.edit=-1;drawF();
  if(a==='up'||a==='down'){const j=i+(a==='up'?-1:1);b.id=`r-${a}-${j}`;change(c=>{[c.rules[i],c.rules[j]]=[c.rules[j],c.rules[i]]})}
  if(a==='off')change(c=>{c.rules[i].on=!c.rules[i].on});if(a==='del')change(c=>{c.rules.splice(i,1)})};
 $('policy').onchange=e=>change(c=>{c.policy=e.target.value});$('stateful').onchange=e=>change(c=>{c.stateful=e.target.value==='1'});
-$('undo').onclick=()=>{if(!undo.length)return;S.cfg[S.ch]=undo.pop();S.edit=-1;res=null;clear();save();drawF();drawP();drawTrace();drawTests()};
-$('reset').onclick=()=>{S.edit=-1;drawF();change(()=>{S.cfg[S.ch]=fresh(S.ch)})};
+$('undo').onclick=()=>{if(!undo.length)return;S.cfg[S.ch]=undo.pop();S.edit=S.gi=-1;res=null;clear();save();drawMap();drawF();drawG();drawP();drawTrace();drawTests()};
+$('reset').onclick=()=>{S.edit=S.gi=-1;drawF();drawG();change(()=>{S.cfg[S.ch]=fresh(S.ch)})};
 
 /* rule form */
 function drawF(){const f=S.f;for(const k in f)if($('f-'+k).value!==f[k])$('f-'+k).value=f[k];$('l-csrc').hidden=f.src!=='custom';$('l-cdst').hidden=f.dst!=='custom';const np=f.proto==='any'||f.proto==='icmp';$('f-sport').disabled=$('f-dport').disabled=np;
@@ -291,31 +359,52 @@ $('form').onsubmit=e=>{e.preventDefault();const f=S.f,np=f.proto==='any'||f.prot
  if(er){$('f-err').textContent=er;$('f-err').hidden=false;return}
  const i=S.edit;S.edit=-1;S.f=blankF();change(c=>{if(i>=0){r.on=c.rules[i].on;c.rules[i]=r}else c.rules.push(r)});drawF()};
 
+/* signatures */
+function drawSigs(){const d=C().ids,ae=document.activeElement?.id,e=tr&&cur>=0?tr.ev[cur]:null;
+ $('mode').value=d.mode;$('mode').disabled=!!CH[S.ch].lockMode;$('tls').value=d.tls?'1':'0';
+ $('sigs').innerHTML=d.sigs.map((g,i)=>{const on=e?.k==='sig'&&e.i===i,k=f=>on&&e.f[f]!==undefined?(e.f[f]?'m':'x'):'',B=(a,t)=>`<button type="button" id="s-${a}-${i}" data-a="${a}" data-i="${i}" aria-label="${t} signature ${esc(g.name)}">${t}</button>`;
+  return`<li class="rule ${g.on?'':'off'} ${on?(e.v?(e.v==='drop'?'hitno':'hital'):'now'):''}"><div class="say"><span class="act ${g.act}">${g.act==='drop'?'Drop':'Alert'}</span><b>${esc(g.name)}</b></div><div class="say">from<span class="${k('src')}">${esc(aname(g.src))}</span>to<span class="${k('dst')}">${esc(aname(g.dst))}</span><span class="${k('dport')}">${g.dport==='any'?'any port':'port '+esc(g.dport)}</span>${g.content?`with<span class="${k('content')}" style="white-space:pre-wrap">“${esc(g.content)}”</span>`:'any contents'}</div>${d.mode==='ids'&&g.act==='drop'?'<div class="soft" style="font-size:14px">In IDS mode this can only alert.</div>':''}<div class="row">${B('edit','Edit')}${B('off',g.on?'Turn off':'Turn on')}${B('del','Delete')}</div></li>`}).join('')||'<li class="rule soft">No signatures yet, so nothing raises an alert.</li>';
+ if(ae?.startsWith('s-'))$(ae)?.focus();
+ $('log').innerHTML=log.map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="soft">Nothing yet. Send a packet that matches a signature.</li>';$('snort').textContent=snort(d)}
+$('sigs').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
+ if(a==='edit'){const{on,...g}=C().ids.sigs[i];S.gi=i;S.g={...g,dport:g.dport==='any'?'':g.dport};drawG();$('gform').scrollIntoView({block:'center',behavior:calm.matches?'auto':'smooth'});$('g-content').focus({preventScroll:true});return}
+ S.gi=-1;drawG();if(a==='off')change(c=>{c.ids.sigs[i].on=!c.ids.sigs[i].on});if(a==='del')change(c=>{c.ids.sigs.splice(i,1)})};
+$('mode').onchange=e=>change(c=>{c.ids.mode=e.target.value});$('tls').onchange=e=>change(c=>{c.ids.tls=e.target.value==='1'});
+function drawG(){const g=S.g;for(const k in g)if($('g-'+k).value!==g[k])$('g-'+k).value=g[k];$('g-title').textContent=S.gi>=0?'Edit signature':'Add a signature';$('g-save').textContent=S.gi>=0?'Save signature':'Add signature';$('g-cancel').hidden=S.gi<0;$('g-err').hidden=true}
+$('gform').addEventListener('input',e=>{S.g[e.target.id.slice(2)]=e.target.value;drawG();save()});
+$('g-cancel').onclick=()=>{S.gi=-1;S.g=blankG();drawG();save()};
+$('gform').onsubmit=e=>{e.preventDefault();const g={...S.g,name:S.g.name.trim(),dport:S.g.dport.replace(/\s/g,'').toLowerCase()||'any',on:true},er=!g.name?'Give the signature a name, so the alert makes sense.':!ports(g.dport)?'Port must be any, a number, a list like 80,443 or a range like 1000-2000.':'';
+ if(er){$('g-err').textContent=er;$('g-err').hidden=false;return}
+ const i=S.gi;S.gi=-1;S.g=blankG();change(c=>{const l=c.ids.sigs;if(i>=0){g.on=l[i].on;l[i]=g}else l.push(g)});drawG()};
+function snort(d){const q=t=>t.replace(/[\\";]/g,c=>'\\'+c),ct=t=>t.replace(/[\\";:|]/g,c=>`|${c.charCodeAt().toString(16).toUpperCase()}|`).replace(/[^\x20-\x7e]/g,c=>[...new TextEncoder().encode(c)].map(b=>`|${b.toString(16).toUpperCase()}|`).join('')),ad=a=>a==='any'?'any':a==='net'?'$EXTERNAL_NET':NET[a]??HOSTS[a].ip,pt=p=>p==='any'?p:p.includes(',')?`[${p.replace(/-/g,':')}]`:p.replace('-',':');
+ return d.sigs.map((g,i)=>`${g.on?'':'# '}${g.act} tcp ${ad(g.src)} any -> ${ad(g.dst)} ${pt(g.dport)} (msg:"${q(g.name)}";${g.content?` content:"${ct(g.content)}"; nocase;`:''} sid:${1000001+i}; rev:1;)`).join('\n')||'# No signatures yet'}
+
 /* tests */
-const HOWOUT={ok:'got through',block:'was blocked',noreply:'arrived, but the reply was blocked',closed:'was let through',direct:'skipped the firewall'};
+const HOWOUT={ips:'was blocked by the IPS',ok:'got through',block:'was blocked',noreply:'arrived, but the reply was blocked',closed:'was let through',direct:'skipped the firewall'};
 const svcName=t=>SV.find(s=>s[0]===`${t.proto} ${t.dport}`)?.[1]??`${t.proto.toUpperCase()} ${t.dport}`;
 function drawTests(){const t=CH[S.ch].t;$('check').hidden=!t.length;$('run').disabled=false;
- $('tests').innerHTML=t.map((x,i)=>{const o=res?.[i],g=o&&pass(x,o);return`<li><div>${HOSTS[x.src].n} to ${HOSTS[x.dst].n}, ${svcName(x)}<small class="${o?(g?'good':'bad'):'soft'}">${x.want==='allow'?'Should get through':'Should be blocked'}${o?`. ${g?'Correct':'Not yet'}: it ${HOWOUT[o]}`:''}</small></div><button type="button" data-t="${i}" aria-label="Trace test ${i+1}">Trace</button></li>`}).join('');
+ $('tests').innerHTML=t.map((x,i)=>{const o=res?.[i],g=o&&pass(x,o);return`<li><div>${HOSTS[x.src].n} to ${HOSTS[x.dst].n}, ${svcName(x)}${x.load!=='none'?`. ${PAY[x.load].n}`:''}<small class="${o?(g?'good':'bad'):'soft'}">${x.want==='alert'?'Should get through and raise an alert':x.want==='allow'?(hasIds()?'Should get through with no alert':'Should get through'):'Should be blocked'}${o?`. ${g?'Correct':'Not yet'}: it ${HOWOUT[o.out]}${o.al.length&&o.out==='ok'?' and raised an alert':hasIds()&&x.want==='alert'?' with no alert':''}`:''}</small></div><button type="button" data-t="${i}" aria-label="Trace test ${i+1}">Trace</button></li>`}).join('');
  const k=res?res.filter((o,i)=>pass(t[i],o)).length:0,s=$('score');s.className=res?(k===t.length?'good':'bad'):'';
- s.textContent=!res?'Trace any one of these, or check them all at once.':k<t.length?`${k} of ${t.length} correct. Trace a wrong one to see which rule decided it.`:S.ch<CH.length-1?'All correct. Challenge solved, on to the next one.':'All correct. You built the full policy.'}
-$('run').onclick=()=>{const t=CH[S.ch].t;res=t.map(x=>simulate(x,C()).out);if(res.every((o,i)=>pass(t[i],o)))S.done[S.ch]=1;save();drawNav();drawTests();drawRules()};
-$('tests').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=CH[S.ch].t[+b.dataset.t];setP([t.src,t.dst,`${t.proto} ${t.dport}`]);save();drawP();send();$('map').scrollIntoView({block:'start',behavior:calm.matches?'auto':'smooth'})};
+ s.textContent=!res?'Trace any one of these, or check them all at once.':k<t.length?`${k} of ${t.length} correct. Trace a wrong one to see what decided it.`:S.ch<CH.length-1?'All correct. Challenge solved, on to the next one.':'All correct. That was the last challenge.'}
+$('run').onclick=()=>{const t=CH[S.ch].t;res=t.map(x=>simulate(x,C()));if(res.every((o,i)=>pass(t[i],o)))S.done[S.ch]=1;save();drawNav();drawTests();drawRules()};
+$('tests').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=CH[S.ch].t[+b.dataset.t];setP([t.src,t.dst,`${t.proto} ${t.dport}`,t.load]);save();drawP();send();$('map').scrollIntoView({block:'start',behavior:calm.matches?'auto':'smooth'})};
 
 /* iptables */
 function iptables(c){const o=['iptables -F FORWARD',`iptables -P FORWARD ${c.policy==='allow'?'ACCEPT':'DROP'}`];if(c.stateful)o.push('iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT');
  const ad=(a,s)=>a==='any'?'':a==='net'?(s?' -i eth0':' -o eth0'):` -${s?'s':'d'} ${NET[a]??HOSTS[a]?.ip??a}`,pt=(p,w)=>p==='any'?'':p.includes(',')?` -m multiport --${w}s ${p.replace(/-/g,':')}`:` --${w} ${p.replace('-',':')}`;
  for(const r of c.rules)o.push(`${r.on?'':'# '}iptables -A FORWARD${r.proto==='any'?'':' -p '+r.proto}${ad(r.src,1)}${ad(r.dst,0)}${pt(r.sport,'sport')}${pt(r.dport,'dport')} -j ${{allow:'ACCEPT',drop:'DROP',reject:'REJECT'}[r.act]}`);
  return'# eth0 is the Internet side\n'+o.join('\n')}
-$('copy').onclick=async()=>{let t='Copied';try{await navigator.clipboard.writeText($('code').textContent)}catch{t='Select the text to copy it'}$('copy').textContent=t;setTimeout(()=>$('copy').textContent='Copy commands',1800)};
+for(const[b,c]of[['copy','code'],['scopy','snort']]){const was=$(b).textContent;$(b).onclick=async()=>{let t='Copied';try{await navigator.clipboard.writeText($(c).textContent)}catch{t='Select the text to copy it'}$(b).textContent=t;setTimeout(()=>$(b).textContent=was,1800)}}
 
 /* page */
-function drawNav(){$('nav').innerHTML=CH.map((c,i)=>`<button type="button" id="n-${i}" data-n="${i}" aria-pressed="${i===S.ch}">${c.n}${S.done[i]?' ✓':''}</button>`).join('')}
+function drawNav(){const b=CH.map((c,i)=>`<button type="button" id="n-${i}" data-n="${i}" aria-pressed="${i===S.ch}">${c.n}${S.done[i]?' ✓':''}</button>`),old=[...$('nav').children].map(x=>x.scrollLeft);$('nav').innerHTML=`<div><b>Firewall</b>${b.slice(0,FIRST).join('')}</div><div><b>IDS / IPS</b>${b.slice(FIRST).join('')}</div>`;[...$('nav').children].forEach((x,i)=>x.scrollLeft=old[i]||0);
+ const row=$('n-'+S.ch).parentNode,n=$('n-'+S.ch);if(n.offsetLeft+n.offsetWidth>row.offsetLeft+row.scrollLeft+row.clientWidth||n.offsetLeft<row.offsetLeft+row.scrollLeft)row.scrollLeft=n.offsetLeft-row.offsetLeft-20}
 function drawBrief(){const c=CH[S.ch];$('brief').innerHTML=`<h2>${c.n}</h2><p>${c.b}</p>${c.ul?`<ul>${c.ul.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}${c.h?`<details><summary>Show a hint</summary><p>${c.h}</p></details>`:''}`}
-$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.ch=+b.dataset.n;S.edit=-1;S.f=blankF();undo=[];res=null;clear();setP(CH[S.ch].p);save();draw();$(`n-${S.ch}`).focus()};
-for(const k of['src','dst','svc','proto','port'])$('p-'+k).addEventListener('input',e=>{S.p[k]=e.target.value;clear();save();drawP();drawTrace()});
-function draw(){drawNav();drawBrief();drawP();drawF();drawTrace();drawTests()}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.ch=+b.dataset.n;S.edit=S.gi=-1;S.f=blankF();S.g=blankG();log=[];undo=[];res=null;clear();setP(CH[S.ch].p);save();draw();$(`n-${S.ch}`).focus()};
+for(const k of['src','dst','svc','proto','port','load','text'])$('p-'+k).addEventListener('input',e=>{S.p[k]=e.target.value;clear();save();drawP();drawTrace()});
+function draw(){const id=$('ids');id.hidden=!hasIds();S.ch>=FIRST?$('tools').after(id):$('check').before(id);drawMap();drawNav();drawBrief();drawP();drawF();drawG();drawTrace();drawTests()}
 function start(d){try{const o=d?.S??JSON.parse(localStorage.getItem(KEY));if(o&&CH[o.ch])S={...S,...o}}catch{}
- if(!S.p)setP(CH[S.ch].p);W=$('map').clientWidth||700;drawMap();draw();
+ if(!S.p)setP(CH[S.ch].p);W=$('map').clientWidth||700;draw();
  const ro=new ResizeObserver(()=>{const w=$('map').clientWidth;if(w&&w!==W){W=w;drawMap()}});ro.observe($('map'))}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));hot?.ready?hot.ready(start):start(hot?.data);
 }
